@@ -1,0 +1,53 @@
+# Sends the paid-subscriber signal e-mails on a schedule from GitHub, so the dispatcher API can SLEEP between
+# visitors (Render free instance hours) instead of being kept awake just to run an in-process timer.
+#
+# Setup (repo → Settings → Secrets and variables → Actions):
+#   Secret   ADMIN_SECRET_KEY   same value as the ADMIN_SECRET_KEY env var on cff-dispatcher-api
+#   Variable BACKEND_URL        https://cff-dispatcher-api.onrender.com
+# Then set ENABLE_SIGNAL_LOOP=false on Render (otherwise the in-process loop also sends; the server
+# refuses a second dispatch within SIGNAL_MIN_GAP_MIN minutes, default 30, so an overlap cannot double-send).
+#
+# The times are irregular on purpose (the product promises "randomised delivery throughout the day").
+# GitHub cron is UTC; Nairobi is UTC+3.  Adjust the list to taste - each run wakes the API for ~15-20 min.
+
+name: send-signals
+
+on:
+  schedule:
+    - cron: "7 4 * * *"     # 07:07 EAT
+    - cron: "41 6 * * *"    # 09:41
+    - cron: "23 8 * * *"    # 11:23
+    - cron: "58 10 * * *"   # 13:58
+    - cron: "36 12 * * *"   # 15:36
+    - cron: "52 14 * * *"   # 17:52
+    - cron: "14 17 * * *"   # 20:14
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: send-signals
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Wake the API and trigger the dispatch
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          ADMIN_SECRET_KEY: ${{ secrets.ADMIN_SECRET_KEY }}
+        run: |
+          set -u
+          [ -n "${BACKEND_URL:-}" ] || { echo "::error::BACKEND_URL variable is not set"; exit 1; }
+          # A sleeping Render service needs up to ~60 s to start: retry until it answers.
+          for i in $(seq 1 12); do
+            if curl -fsS --max-time 30 "$BACKEND_URL/api/health" >/dev/null; then echo "API is up (try $i)"; break; fi
+            echo "waiting for the API to wake ($i)..."; sleep 10
+          done
+          # NOTE: the admin key is read from the same header run_web.py's _check_admin() expects.
+          curl -fsS --max-time 60 -X POST "$BACKEND_URL/api/admin/send-signals" \
+               -H "X-Admin-Key: $ADMIN_SECRET_KEY" -H "Content-Type: application/json"
+          echo
