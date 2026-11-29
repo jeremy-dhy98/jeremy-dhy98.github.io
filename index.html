@@ -4087,17 +4087,17 @@
             }, { passive: true });
         })();
 
-        /* Init: fetch stats immediately, then poll every minute as a fallback, pause when tab hidden */
+        /* Init: fetch stats immediately, then poll every 2 minutes as a fallback, pause when tab hidden */
         (function initDashboard() {
             _fetchDashboardStats();
             clearInterval(_dashboardStatsPollTimer);
-            _dashboardStatsPollTimer = setInterval(_fetchDashboardStats, 60 * 1000);
+            _dashboardStatsPollTimer = setInterval(_fetchDashboardStats, 120 * 1000);
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'hidden') {
                     clearInterval(_dashboardStatsPollTimer);
                 } else {
                     _fetchDashboardStats();
-                    _dashboardStatsPollTimer = setInterval(_fetchDashboardStats, 60 * 1000);
+                    _dashboardStatsPollTimer = setInterval(_fetchDashboardStats, 120 * 1000);
                 }
             });
         })();
@@ -4133,7 +4133,7 @@
 
         // After CANCEL_HINT_MS without a result, turn the plain cancel button into an obvious
         // "I already cancelled on my phone" action (IntaSend does not report cancels promptly).
-        const CANCEL_HINT_MS = 30000;
+        const CANCEL_HINT_MS = 20000;
         function _cancelBtnHint(btnId, on) {
             const b = document.getElementById(btnId); if (!b) return;
             if (on) {
